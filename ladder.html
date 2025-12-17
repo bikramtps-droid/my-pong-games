@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snake & Ladder Challenge</title>
+    <style>
+        :root {
+            --sky-blue: #a2d2ff;
+            --panel-dark: #1a2a3a;
+            --p1-red: #ff4757;
+            --p2-blue: #1e90ff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            background-color: var(--sky-blue);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .container {
+            display: flex;
+            background: #ffffff;
+            padding: 25px;
+            border-radius: 30px;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.15);
+            gap: 30px;
+        }
+
+        /* --- THE BOARD --- */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(10, 55px);
+            grid-template-rows: repeat(10, 55px);
+            border: 10px solid #5fa8d3;
+            border-radius: 15px;
+            background: white;
+            position: relative;
+        }
+
+        .tile {
+            border: 1px solid #f0f0f0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 13px;
+            font-weight: bold;
+            color: #bdc3c7;
+            position: relative;
+        }
+
+        /* Visual Overlays for Snakes and Ladders */
+        .tile.snake::after { content: '🐍'; font-size: 35px; position: absolute; z-index: 1; }
+        .tile.ladder::after { content: '🪜'; font-size: 35px; position: absolute; z-index: 1; }
+
+        /* --- PLAYERS --- */
+        .player {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            position: absolute;
+            z-index: 10;
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            border: 3px solid white;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-weight: bold;
+        }
+        #p1 { background: var(--p1-red); }
+        #p2 { background: var(--p2-blue); }
+
+        /* --- CONTROL PANEL --- */
+        .panel {
+            width: 260px;
+            background: var(--panel-dark);
+            border-radius: 20px;
+            padding: 25px;
+            color: white;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .turn-display {
+            font-size: 22px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            transition: color 0.3s;
+        }
+
+        .dice-container {
+            background: white;
+            width: 100px;
+            height: 100px;
+            margin: 0 auto 20px;
+            border-radius: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 50px;
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.2);
+            color: #333;
+        }
+
+        .roll-again {
+            color: #f1c40f;
+            font-weight: bold;
+            margin-bottom: 15px;
+            visibility: hidden;
+            text-transform: uppercase;
+        }
+
+        .btn-roll {
+            background: #78e08f;
+            border: none;
+            padding: 18px;
+            border-radius: 40px;
+            color: #1a2a3a;
+            font-weight: 900;
+            cursor: pointer;
+            font-size: 18px;
+            transition: transform 0.1s, background 0.2s;
+        }
+
+        .btn-roll:active { transform: scale(0.95); }
+        .btn-roll:disabled { background: #57606f; cursor: not-allowed; }
+
+        .log {
+            background: rgba(0,0,0,0.3);
+            margin-top: 20px;
+            padding: 10px;
+            height: 100px;
+            overflow-y: auto;
+            border-radius: 10px;
+            font-size: 13px;
+            text-align: left;
+            line-height: 1.6;
+            color: #dcdde1;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="board" id="game-board"></div>
+
+    <div class="panel">
+        <div id="turn-text" class="turn-display" style="color: var(--p1-red);">Player 1's Turn</div>
+        <div class="dice-container" id="dice">🎲</div>
+        <div id="roll-again-msg" class="roll-again">✨ Roll Again! ✨</div>
+        <button class="btn-roll" id="roll-btn">ROLL DICE</button>
+        <div class="log" id="log">Welcome! Roll 1 to start.</div>
+    </div>
+</div>
+
+<script>
+    const board = document.getElementById('game-board');
+    const diceDisplay = document.getElementById('dice');
+    const rollBtn = document.getElementById('roll-btn');
+    const logDisplay = document.getElementById('log');
+    const turnText = document.getElementById('turn-text');
+    const rollAgainMsg = document.getElementById('roll-again-msg');
+
+    let currentPlayer = 1;
+    let positions = { 1: 0, 2: 0 }; // 0 means not yet started
+    let hasStarted = { 1: false, 2: false };
+
+    const snakes = { 28: 10, 37: 3, 48: 16, 75: 32, 94: 71, 99: 5 };
+    const ladders = { 4: 25, 12: 40, 21: 60, 42: 63, 71: 92 };
+
+    // Initialize Board
+    function createBoard() {
+        for (let row = 10; row >= 1; row--) {
+            for (let col = 1; col <= 10; col++) {
+                let id = (row % 2 === 0) ? (row * 10 - col + 1) : ((row - 1) * 10 + col);
+                const tile = document.createElement('div');
+                tile.className = 'tile';
+                tile.id = `tile-${id}`;
+                tile.innerHTML = `<span>${id}</span>`;
+                if (snakes[id]) tile.classList.add('snake');
+                if (ladders[id]) tile.classList.add('ladder');
+                board.appendChild(tile);
+            }
+        }
+        setupPlayers();
+    }
+
+    function setupPlayers() {
+        const p1 = document.createElement('div'); p1.id = 'p1'; p1.className = 'player'; p1.innerText = '1';
+        const p2 = document.createElement('div'); p2.id = 'p2'; p2.className = 'player'; p2.innerText = '2';
+        document.body.appendChild(p1);
+        document.body.appendChild(p2);
+        updatePosition(1, 0); // Hide off-board
+        updatePosition(2, 0);
+    }
+
+    function updatePosition(player, posId) {
+        const pToken = document.getElementById(`p${player}`);
+        if (posId === 0) {
+            // Place players at bottom left visually before start
+            const startTile = document.getElementById('tile-1').getBoundingClientRect();
+            pToken.style.top = (startTile.top + window.scrollY + 40) + 'px';
+            pToken.style.left = (startTile.left + window.scrollX - (player === 1 ? 40 : 10)) + 'px';
+            return;
+        }
+        const tile = document.getElementById(`tile-${posId}`);
+        const rect = tile.getBoundingClientRect();
+        pToken.style.top = (rect.top + window.scrollY + 10) + 'px';
+        pToken.style.left = (rect.left + window.scrollX + (player === 1 ? 5 : 20)) + 'px';
+    }
+
+    function addLog(msg) {
+        const div = document.createElement('div');
+        div.innerText = "> " + msg;
+        logDisplay.prepend(div);
+    }
+
+    rollBtn.onclick = () => {
+        rollBtn.disabled = true;
+        rollAgainMsg.style.visibility = "hidden";
+        
+        const roll = Math.floor(Math.random() * 6) + 1;
+        diceDisplay.innerText = roll;
+        
+        let moveNeeded = false;
+        let bonusTurn = (roll === 1);
+
+        // RULE: Must roll 1 to start
+        if (!hasStarted[currentPlayer]) {
+            if (roll === 1) {
+                hasStarted[currentPlayer] = true;
+                positions[currentPlayer] = 1;
+                moveNeeded = true;
+                addLog(`Player ${currentPlayer} joined!`);
+            } else {
+                addLog(`Player ${currentPlayer} rolled ${roll}. Need a 1.`);
+            }
+        } else {
+            // Already started: Standard movement
+            if (positions[currentPlayer] + roll <= 100) {
+                positions[currentPlayer] += roll;
+                moveNeeded = true;
+            } else {
+                addLog(`Player ${currentPlayer} needs ${100 - positions[currentPlayer]} to win.`);
+            }
+        }
+
+        if (moveNeeded) updatePosition(currentPlayer, positions[currentPlayer]);
+
+        // Post-move checks (Snakes/Ladders)
+        setTimeout(() => {
+            let currentPos = positions[currentPlayer];
+            if (snakes[currentPos]) {
+                positions[currentPlayer] = snakes[currentPos];
+                updatePosition(currentPlayer, positions[currentPlayer]);
+                addLog(`P${currentPlayer} bit by snake! 🐍`);
+            } else if (ladders[currentPos]) {
+                positions[currentPlayer] = ladders[currentPos];
+                updatePosition(currentPlayer, positions[currentPlayer]);
+                addLog(`P${currentPlayer} climbed ladder! 🪜`);
+            }
+
+            if (positions[currentPlayer] === 100) {
+                alert(`PLAYER ${currentPlayer} WINS!`);
+                location.reload();
+                return;
+            }
+
+            // RULE: Roll 1 = Extra Turn
+            if (bonusTurn) {
+                rollAgainMsg.style.visibility = "visible";
+                rollBtn.disabled = false;
+                addLog(`P${currentPlayer} gets an extra turn!`);
+            } else {
+                switchTurn();
+                rollBtn.disabled = false;
+            }
+        }, 500);
+    };
+
+    function switchTurn() {
+        currentPlayer = currentPlayer === 1 ? 2 : 1;
+        turnText.innerText = `Player ${currentPlayer}'s Turn`;
+        turnText.style.color = currentPlayer === 1 ? 'var(--p1-red)' : 'var(--p2-blue)';
+    }
+
+    createBoard();
+</script>
+
+</body>
+</html>
